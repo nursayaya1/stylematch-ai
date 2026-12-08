@@ -9,25 +9,28 @@ from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QFrame,QLabel,QP
     QHBoxLayout,QGridLayout,QScrollArea,QLineEdit,QComboBox,QSpinBox,QCheckBox,QDialog,QFormLayout,
     QFileDialog,QMessageBox,QStackedWidget,QTableWidget,QTableWidgetItem,QHeaderView,QLayout)
 from accounts import Accounts
-from store import Store,COLORS,KINDS,STYLES,SEASONS,OCCASIONS,SIZES,CATALOG
+from store import Store,COLORS,KINDS,STYLES,SEASONS,OCCASIONS,SIZES,CATALOG,valid_product_url
 from art import Garment,FashionHero
 
 ROOT=Path(__file__).resolve().parent
 STYLE='''
-QWidget{font-family:'Segoe UI';font-size:14px;color:#302a25;background:#faf8f4;}
+QWidget{font-family:'Segoe UI';font-size:14px;color:#442135;background:#fff2f7;}
 QLabel{background:transparent;} QLabel#title{font-size:30px;font-weight:700;} QLabel#subtitle{font-size:20px;font-weight:600;}
-QLabel#muted{color:#897e73;} QLabel#notice{color:#70513c;padding:8px;background:#efe6dc;border-radius:8px;}
-QFrame#card{background:white;border:1px solid #e8dfd5;border-radius:16px;}
-QFrame#sidebar{background:white;border-right:1px solid #e8dfd5;}
-QPushButton{background:white;border:1px solid #dfd2c4;border-radius:9px;padding:10px 15px;font-weight:600;}
-QPushButton:hover{background:#f1e9df;} QPushButton#primary{background:#79553c;color:white;border:0;min-height:23px;}
-QPushButton#primary:hover{background:#61412d;} QPushButton#nav{background:transparent;border:0;text-align:left;padding:14px;}
-QPushButton#active{background:#eee3d5;color:#6b4830;border:0;text-align:left;padding:14px;}
-QLineEdit,QComboBox,QSpinBox{background:white;border:1px solid #ddcfc1;border-radius:8px;padding:8px;min-height:23px;}
-QLineEdit:focus{border:1px solid #79553c;} QScrollArea{border:0;} QCheckBox{background:transparent;spacing:7px;}
-QTableWidget{background:white;gridline-color:#efe5d8;border:0;} QHeaderView::section{background:#efe5d8;padding:10px;border:0;}
-QCheckBox::indicator{width:17px;height:17px;border:1px solid #bda58c;border-radius:4px;background:white;}
-QCheckBox::indicator:checked{background:#79553c;border:3px solid #d8c5af;}
+QLabel#muted{color:#856276;} QLabel#notice{color:#8d285e;padding:8px;background:#ffe0ed;border-radius:8px;}
+QFrame#card{background:white;border:1px solid #f1c8dc;border-radius:16px;}
+QFrame#sidebar{background:#ffe7f1;border-right:1px solid #f1c8dc;}
+QPushButton{background:white;border:1px solid #eab5d0;border-radius:9px;padding:10px 15px;font-weight:600;}
+QPushButton:hover{background:#ffe4f0;} QPushButton#primary{background:#b72b70;color:white;border:0;min-height:23px;}
+QPushButton#primary:hover{background:#94205a;} QPushButton#nav{background:transparent;border:0;text-align:left;padding:14px;}
+QPushButton#active{background:#fbd3e7;color:#982358;border:0;text-align:left;padding:14px;}
+QLineEdit,QComboBox,QSpinBox{background:white;border:1px solid #e8bad1;border-radius:8px;padding:8px;min-height:23px;}
+QLineEdit:focus{border:1px solid #b72b70;} QScrollArea{border:0;} QCheckBox{background:transparent;spacing:7px;}
+QPushButton[heart="true"]{font-family:'Segoe UI Symbol';font-size:26px;color:#b72b70;padding:1px;border-radius:20px;}
+QPushButton[heart="true"]:checked{background:#fbd3e7;}
+QPushButton:focus{border:2px solid #b72b70;}
+QTableWidget{background:white;gridline-color:#fce1ed;border:0;} QHeaderView::section{background:#fce1ed;padding:10px;border:0;}
+QCheckBox::indicator{width:17px;height:17px;border:1px solid #d483ad;border-radius:4px;background:white;}
+QCheckBox::indicator:checked{background:#b72b70;border:3px solid #f3b6d4;}
 '''
 
 def text(value,kind=None):
@@ -110,7 +113,7 @@ class Window(QMainWindow):
     def show_auth(self,register=False):
         old=self.stack.currentWidget()
         page=QWidget(); outer=QHBoxLayout(page); outer.setContentsMargins(45,40,45,40); outer.setSpacing(55)
-        hero,body=card(); hero.setStyleSheet('QFrame#card{background:#eee6db;border:0;border-radius:24px;}')
+        hero,body=card(); hero.setStyleSheet('QFrame#card{background:#fbd6e7;border:0;border-radius:24px;}')
         body.setContentsMargins(20,20,20,20); body.addWidget(text('StyleMatch AI','title'))
         body.addWidget(FashionHero(),1); outer.addWidget(hero,6)
         side=QVBoxLayout(); side.addStretch(); form=QWidget(); form.setMaximumWidth(410); fields=QVBoxLayout(form); fields.setSpacing(15)
@@ -136,12 +139,14 @@ class Window(QMainWindow):
         if old:self.stack.removeWidget(old); old.deleteLater()
 
     def sign_in(self,user):
+        from chat_ui import init_chat
+        init_chat(self)
         self.user=user; self.selected=set(); self.user_dir=self.data_dir/'users'/str(user['id']); self.store=Store(self.user_dir/'wardrobe.sqlite3')
         p=self.store.profile(); self.store.save_profile(user['name'],user['email'],p['size'],p['style'])
         self.store.ensure_starter_wardrobe()
         old=self.stack.currentWidget(); page=QWidget(); outer=QHBoxLayout(page); outer.setContentsMargins(0,0,0,0); outer.setSpacing(0)
         sidebar=QFrame(); sidebar.setObjectName('sidebar'); sidebar.setFixedWidth(237); menu=QVBoxLayout(sidebar); menu.setContentsMargins(20,30,20,25); menu.setSpacing(8)
-        logo=text('StyleMatch','title'); logo.setStyleSheet('font-size:27px;font-weight:750;color:#6b4830;'); menu.addWidget(logo); menu.addWidget(text('Жеке стиль көмекшісі','muted')); menu.addSpacing(30)
+        logo=text('StyleMatch','title'); logo.setStyleSheet('font-size:27px;font-weight:750;color:#982358;'); menu.addWidget(logo); menu.addWidget(text('Жеке стиль көмекшісі','muted')); menu.addSpacing(30)
         self.nav={}
         for key,title in self.PAGES:
             btn=button(title,lambda k=key:self.show_page(k)); self.nav[key]=btn; menu.addWidget(btn)
@@ -155,6 +160,8 @@ class Window(QMainWindow):
         self.show_page('home')
 
     def logout(self):
+        from chat_ui import init_chat
+        init_chat(self)
         self.user=None; self.store=None; self.selected=set(); self.show_auth()
 
     def tell(self,message): self.notice.setText(message); self.notice.show()
@@ -169,7 +176,7 @@ class Window(QMainWindow):
 
     def build_home(self,layout):
         self.heading.setText('Сәлем, '+self.user['name'].split()[0]+'!')
-        hero,body=card(); hero.setStyleSheet('QFrame#card{background:#eee6db;border:0;border-radius:20px;}')
+        hero,body=card(); hero.setStyleSheet('QFrame#card{background:#fbd6e7;border:0;border-radius:20px;}')
         row=QHBoxLayout(); left=QVBoxLayout(); left.addWidget(text('Бүгін не киеміз?','title'))
         left.addWidget(text('Өзіңізге жарасатын үйлесімді\nбірнеше қадаммен таңдаңыз.','muted'))
         left.addWidget(button('Образ құрастыру  →',lambda:self.show_page('stylist'),True),0,Qt.AlignmentFlag.AlignLeft); row.addLayout(left,5)
@@ -185,7 +192,7 @@ class Window(QMainWindow):
         layout.addLayout(row)
 
     def item_card(self,item,compact=False):
-        frame,box=card(); box.addWidget(Garment(item,190 if compact else 230)); box.addWidget(text(item['name'],'subtitle'))
+        frame,box=card(); header=QHBoxLayout(); header.addWidget(text(item['name'],'subtitle'),1); box.addLayout(header); box.addWidget(Garment(item,190 if compact else 230))
         box.addWidget(text(item['color']+' · '+item['style'],'muted'))
         box.addWidget(text('Менің гардеробым' if item['owned'] else f"{item['price']:,} ₸"))
         if item['owned']:
@@ -194,13 +201,15 @@ class Window(QMainWindow):
             box.addWidget(text(item.get('shop',''),'muted'))
             box.addWidget(button('Сатып алу',lambda:self.shop_dialog(item),True))
             box.addWidget(button('Толығырақ',lambda:self.details(item)))
-            favorite=button('Ұнағандарда' if item['id'] in self.store.favorite_ids() else 'Ұнағандарға қосу',lambda:None)
+            favorite=button('♥' if item['id'] in self.store.favorite_ids() else '♡',lambda:None)
+            favorite.setProperty('heart',True); favorite.setCheckable(True); favorite.setChecked(item['id'] in self.store.favorite_ids()); favorite.setFixedSize(42,42)
+            favorite.setAccessibleName('Таңдаулылар: '+item['name']); favorite.setToolTip('Ұнағандарға қосу / алып тастау')
             favorite.setObjectName('favorite-'+str(item['id']))
             def like():
                 liked=self.store.toggle_favorite(item['id'])
-                favorite.setText('Ұнағандарда' if liked else 'Ұнағандарға қосу')
+                favorite.setText('♥' if liked else '♡'); favorite.setChecked(liked)
                 self.tell('Ұнағандар → Киімдер бөліміне сақталды.' if liked else 'Ұнағандардан алынды.')
-            favorite.clicked.connect(lambda:self.guarded(like)); box.addWidget(favorite)
+            favorite.clicked.connect(lambda:self.guarded(like)); header.addWidget(favorite)
             own=button('Менде бар — гардеробқа қосу',lambda:None)
             own.setObjectName('wardrobe-'+str(item['id']))
             def add_owned():
@@ -242,18 +251,25 @@ class Window(QMainWindow):
         def open_product():
             from urllib.parse import urlparse
             parsed=urlparse(url)
-            if parsed.scheme!='https' or parsed.hostname!='www.lamoda.kz' or not parsed.path.startswith('/p/'):
+            if not valid_product_url(url):
                 QMessageBox.warning(dialog,'Сілтеме','Тауар сілтемесі дұрыс емес.'); return
             if not QDesktopServices.openUrl(QUrl(url)):QMessageBox.warning(dialog,'Браузер','Браузерді ашу мүмкін болмады.')
-        box.addWidget(button('Lamoda.kz — тауарды ашу',open_product,True)); box.addWidget(button('Жабу',dialog.accept)); dialog.exec()
+        box.addWidget(button(item['shop']+' — тауарды ашу',open_product,True)); box.addWidget(button('Жабу',dialog.accept)); dialog.exec()
 
     def build_catalog(self,layout):
-        layout.addWidget(text('Нақты дүкен тауарлары · Бағалар: 26.11.2026 · Өлшем мен соңғы бағаны дүкеннен тексеріңіз.','muted'))
-        layout.addWidget(button('Дүкен киімдерінен образ құрастыру',self.catalog_outfits,True))
+        layout.addWidget(text('30 киім · 3 дүкен · Сурет пен баға — дүкен дерегі. Қазіргі баға мен өлшемді дүкеннен тексеріңіз.','muted'))
+        actions=QHBoxLayout(); actions.addWidget(button('Дүкен киімдерінен образ құрастыру',self.catalog_outfits,True)); actions.addWidget(button('Маған образ таңда',self.surprise_outfit)); layout.addLayout(actions)
         self.build_collection(layout,False)
 
     def catalog_outfits(self):
         self.show_page('stylist'); self.source.setCurrentIndex(self.source.findData('catalog')); self.generate()
+
+    def surprise_outfit(self):
+        import random
+        self.show_page('stylist')
+        self.occasion.setCurrentText(random.choice(['Оқу','Серуен','Мереке']))
+        self.style.setCurrentText(random.choice(STYLES)); self.season.setCurrentText('Көктем')
+        self.generate(); self.tell('Жаңа идея дайын! Түс пен бюджетті өз қалауыңызға өзгертіңіз.')
     def build_wardrobe(self,layout): self.build_collection(layout,True)
 
     def build_collection(self,layout,owned):
@@ -264,18 +280,24 @@ class Window(QMainWindow):
         controls=QHBoxLayout(); count=text('','muted'); controls.addWidget(count,1)
         if owned:controls.addWidget(button('+ Киім қосу',self.edit_item,True))
         else:
+            shop=QComboBox(); shop.setObjectName('shop-filter'); shop.addItem('Барлық дүкен','')
+            for name in sorted({r['shop'] for r in self.store.items(owned=0)}):shop.addItem(name,name)
+            order=QComboBox(); order.setObjectName('catalog-sort')
+            for title,value in [('Бастапқы рет','default'),('Арзаннан қымбатқа','price_asc'),('Қымбаттан арзанға','price_desc'),('Атауы бойынша','name')]:order.addItem(title,value)
+            controls.addWidget(shop); controls.addWidget(order)
             price=QSpinBox(); price.setRange(0,1000000); price.setValue(100000); price.setSuffix(' ₸'); controls.addWidget(text('Баға шегі')); controls.addWidget(price)
             self.compare_button=button(f'Салыстыру ({len(self.selected)})',self.compare); controls.addWidget(self.compare_button)
         layout.addLayout(controls); host=QWidget(); grid=QGridLayout(host); grid.setContentsMargins(0,0,0,0); grid.setSpacing(16); layout.addWidget(host)
         def refresh():
-            clear(grid); rows=self.store.items(owned=int(owned),query=search.text(),kind=kind.currentData(),style='' if style.currentIndex()==0 else style.currentText(),season=season.currentText(),max_price=None if owned else price.value())
+            clear(grid); rows=self.store.items(owned=int(owned),query=search.text(),kind=kind.currentData(),style='' if style.currentIndex()==0 else style.currentText(),season=season.currentText(),max_price=None if owned else price.value(),shop='' if owned else shop.currentData(),sort='default' if owned else order.currentData())
             count.setText(f'{len(rows)} киім')
             for i,item in enumerate(rows): grid.addWidget(self.item_card(item),i//3,i%3)
             if not rows:
                 frame,body=card(); body.addWidget(text('Әзірге киім жоқ' if owned else 'Киім табылмады','subtitle'))
                 body.addWidget(text('Өз киіміңіздің суретін қосыңыз немесе каталогтағы «Менде бар» батырмасын пайдаланыңыз.' if owned else 'Іздеу шарттарын немесе баға шегін өзгертіңіз.','muted')); grid.addWidget(frame,0,0,1,3)
         search.textChanged.connect(refresh); kind.currentIndexChanged.connect(refresh); style.currentIndexChanged.connect(refresh); season.currentIndexChanged.connect(refresh)
-        if not owned:price.valueChanged.connect(refresh)
+        if not owned:
+            price.valueChanged.connect(refresh); shop.currentIndexChanged.connect(refresh); order.currentIndexChanged.connect(refresh)
         refresh()
 
     def edit_item(self,item=None):
@@ -299,22 +321,28 @@ class Window(QMainWindow):
         table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch); box.addWidget(table); box.addWidget(button('Жабу',dialog.accept)); dialog.exec()
 
     def build_stylist(self,layout):
+        from chat_ui import build_chat
+        build_chat(self,layout)
         frame,body=card(); body.addWidget(text('Сізге арналған үйлесім','subtitle'))
         grid=QGridLayout(); self.occasion=combo(OCCASIONS); self.style=combo(STYLES); self.style.setCurrentText(self.store.profile()['style']); self.season=combo(SEASONS)
         self.budget=QSpinBox(); self.budget.setRange(0,1000000); self.budget.setSingleStep(5000); self.budget.setValue(100000); self.budget.setSuffix(' ₸')
+        self.accent=QComboBox(); self.accent.addItem('Кез келген түс','')
+        for color in COLORS:self.accent.addItem(color,color)
         self.source=QComboBox()
         for title,value in [('Каталогтан','catalog'),('Өз гардеробымнан','wardrobe'),('Гардероб + каталог','mixed')]:self.source.addItem(title,value)
-        for i,(title,field) in enumerate([('Қайда барасыз?',self.occasion),('Стиль',self.style),('Маусым',self.season),('Сатып алу бюджеті',self.budget),('Киімдерді қайдан аламыз?',self.source)]):
+        for i,(title,field) in enumerate([('Қайда барасыз?',self.occasion),('Стиль',self.style),('Маусым',self.season),('Сатып алу бюджеті',self.budget),('Киімдерді қайдан аламыз?',self.source),('Түс акценті',self.accent)]):
             grid.addWidget(text(title,'muted'),(i//3)*2,i%3); grid.addWidget(field,(i//3)*2+1,i%3)
         body.addLayout(grid); options=QHBoxLayout(); self.outer=QCheckBox('Сырт киім қосу'); self.accessory=QCheckBox('Аксессуар қосу'); options.addWidget(self.outer); options.addWidget(self.accessory); options.addStretch(); body.addLayout(options)
-        body.addWidget(text('Өз киімдеріңіз бюджетке қосылмайды. Қыстық образға сырт киім автоматты қосылады.','muted'))
+        body.addWidget(text('Таңдалған түс кемінде бір киімде болады. Өз киіміңіз — 0 ₸. Қыста сырт киім автоматты қосылады.','muted'))
         self.generate_button=button('Образдарды ұсыну',self.generate,True); body.addWidget(self.generate_button); layout.addWidget(frame)
         host=QWidget(); self.results=QVBoxLayout(host); self.results.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize); self.results.setContentsMargins(0,0,0,0); self.results.setSpacing(18); layout.addWidget(host)
         self.results.addWidget(text('Қалауыңызды таңдаңыз — үйлесімдерді бірге табайық.','muted'))
+        from chat_ui import apply_state
+        apply_state(self,self.chat_state)
 
     def generate(self):
         def action():
-            rows=self.store.recommend(self.occasion.currentText(),self.style.currentText(),self.season.currentText(),self.budget.value(),self.source.currentData(),self.outer.isChecked(),self.accessory.isChecked())
+            rows=self.store.recommend(self.occasion.currentText(),self.style.currentText(),self.season.currentText(),self.budget.value(),self.source.currentData(),self.outer.isChecked(),self.accessory.isChecked(),self.accent.currentData())
             clear(self.results)
             if not rows:
                 frame,body=card(); body.addWidget(text('Осы шарттарға сай толық образ табылмады.','subtitle'))
@@ -349,7 +377,7 @@ class Window(QMainWindow):
         navigation=QHBoxLayout(); navigation.addWidget(button('Образдар',lambda:self.saved_section('outfits'))); navigation.addWidget(button('Киімдер',lambda:self.saved_section('clothes'))); layout.addLayout(navigation)
         if getattr(self,'favorites_section','outfits')=='clothes':
             ids=self.store.favorite_ids(); rows=[r for r in self.store.items(owned=0) if r['id'] in ids]
-            if not rows:layout.addWidget(text('Каталогтағы «Ұнағандарға қосу» батырмасын басыңыз.','muted'))
+            if not rows:layout.addWidget(text('Каталогтағы ♡ жүрек белгісін басыңыз.','muted'))
             grid=QGridLayout()
             for i,item in enumerate(rows):grid.addWidget(self.item_card(item,compact=True),i//3,i%3)
             layout.addLayout(grid); return

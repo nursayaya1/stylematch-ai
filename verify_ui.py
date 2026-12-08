@@ -20,6 +20,7 @@ with tempfile.TemporaryDirectory() as directory:
     from PySide6.QtWidgets import QPushButton
     w.show_page('catalog'); app.processEvents()
     w.findChild(QPushButton,'favorite-1002').click()
+    assert w.findChild(QPushButton,'favorite-1002').text()=='♥'
     assert 1002 in w.store.favorite_ids()
     w.findChild(QPushButton,'wardrobe-1002').click()
     assert len(w.store.items(owned=1))==6
@@ -31,6 +32,11 @@ with tempfile.TemporaryDirectory() as directory:
     w.show_page('stylist'); w.season.setCurrentText('Көктем'); w.generate(); app.processEvents(); assert w.results.count()>0
     save=w.findChild(QPushButton,'save-outfit'); assert save is not None; save.click()
     assert len(w.store.outfits())==1
+    from chat_ui import submit
+    submit(w,'Оқуға қызғылт образ, 30 мың теңгеге');app.processEvents()
+    assert w.chat_state['color']=='Қызғылт' and w.chat_state['budget']==30000
+    assert 'образ табылды' in w.chat_history[-1]['content']
+    w.grab().save(str(shots/'chat.png'))
     for key,title in w.PAGES+[('profile','Жеке профиль')]:
         w.show_page(key)
         if key=='stylist':w.season.setCurrentText('Көктем'); w.generate()
@@ -46,6 +52,7 @@ with tempfile.TemporaryDirectory() as directory:
         w.findChild(QPushButton,'export-wardrobe').click()
     assert exported.read_bytes()==original
     first_id=w.user['id']; w.logout(); assert w.user is None
+    assert w.chat_history==[] and w.api_key==''
     w.show_auth(True)
     for key,value in {**data,'name':'Әлия','email':'aliya@example.com'}.items():w.auth_fields[key].setText(value)
     w.auth_submit.click(); assert w.user['id']!=first_id; assert len(w.store.items(owned=1))==5; assert w.store.outfits()==[]

@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from accounts import Accounts
-from store import Store
+from store import Store,CATALOG,valid_product_url
 
 
 class StyleMatchTests(unittest.TestCase):
@@ -35,7 +35,7 @@ class StyleMatchTests(unittest.TestCase):
         reopened=Store(self.store.path); self.assertEqual(reopened.items(owned=1)[0]['name'],'Жаңа атау')
         with self.assertRaises(ValueError):reopened.remove_item(1001)
         reopened.remove_item(aid); self.assertEqual(reopened.items(owned=1),[])
-        self.assertEqual(len(reopened.items(owned=0)),9)
+        self.assertEqual(len(reopened.items(owned=0)),len(CATALOG))
 
     def test_catalog_copy_duplicate_and_zero_cost(self):
         self.store.copy_to_wardrobe(1001)
@@ -92,9 +92,9 @@ class StyleMatchTests(unittest.TestCase):
     def test_retail_catalog_has_real_links_and_decodable_photos(self):
         from PySide6.QtGui import QImage
         for item in self.store.items(owned=0):
-            self.assertTrue(item['product_url'].startswith('https://www.lamoda.kz/p/'))
-            self.assertEqual(item['shop'],'Lamoda.kz')
-            self.assertEqual(item['checked_at'],'2026-11-26')
+            self.assertTrue(valid_product_url(item['product_url']))
+            self.assertIn(item['shop'],{'Lamoda.kz','LC Waikiki','Sportmaster.kz'})
+            self.assertIn(item['checked_at'],{'2026-11-26','2026-12-08'})
             self.assertFalse(QImage(item['image']).isNull())
 
     def test_upgrade_preserves_owned_and_saved_records(self):
@@ -106,7 +106,7 @@ class StyleMatchTests(unittest.TestCase):
         restored=Store(self.store.path)
         self.assertEqual(len(restored.items(owned=1)),1)
         self.assertEqual(len(restored.outfits()),1)
-        self.assertEqual(len(restored.items(owned=0)),9)
+        self.assertEqual(len(restored.items(owned=0)),len(CATALOG))
         self.assertFalse(any(r['name']=='Old catalogue' for r in restored.items(owned=0)))
 
 

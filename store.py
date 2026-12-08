@@ -8,6 +8,7 @@ import tempfile
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlparse
 
 COLORS={'Ақ':'#f3f0e9','Қара':'#303039','Беж':'#d5bda0','Көк':'#7896bb','Қоңыр':'#8b6351','Қызғылт':'#dfa9ba','Жасыл':'#8b9b7a','Сұр':'#a7a7ae','Күлгін':'#ad96c7'}
 KINDS={'top':'Үстіңгі киім','bottom':'Астыңғы киім','shoes':'Аяқкиім','dress':'Көйлек','outer':'Сырт киім','accessory':'Аксессуар'}
@@ -18,6 +19,11 @@ SIZES=['XS','S','M','L','XL','XXL']
 
 # Retail snapshot: links, prices and photo provenance are kept together.
 CATALOG=json.loads((Path(__file__).parent/'shop_catalog.json').read_text(encoding='utf-8'))
+
+def valid_product_url(url):
+    parsed=urlparse(url)
+    paths={'www.lamoda.kz':'/p/','www.lcwaikiki.kz':'/kk/','sportmaster.kz':'/ru/product/'}
+    return parsed.scheme=='https' and parsed.hostname in paths and parsed.path.startswith(paths[parsed.hostname]) and not parsed.username and parsed.port in (None,443)
 
 
 def picture_path(value, user_folder):
@@ -55,6 +61,19 @@ class Store:
                     fields=list(item)
                     db.execute('INSERT INTO items('+','.join(fields)+') VALUES('+','.join('?' for _ in fields)+')',[item[k] for k in fields])
                 db.execute("INSERT INTO meta VALUES('retail_catalog_v1','1')")
+            if not db.execute("SELECT 1 FROM meta WHERE key='retail_catalog_v2'").fetchone():
+                # Match by source URL, so an existing owned ID collision is never overwritten.
+                for original in CATALOG:
+                    item=dict(original)
+                    existing=db.execute('SELECT id FROM items WHERE owned=0 AND product_url=?',(item['product_url'],)).fetchone()
+                    if existing:
+                        item.pop('id'); fields=list(item)
+                        db.execute('UPDATE items SET '+','.join(k+'=?' for k in fields)+' WHERE id=?',[*[item[k] for k in fields],existing['id']])
+                    else:
+                        if db.execute('SELECT 1 FROM items WHERE id=?',(item['id'],)).fetchone():item.pop('id')
+                        fields=list(item)
+                        db.execute('INSERT INTO items('+','.join(fields)+') VALUES('+','.join('?' for _ in fields)+')',[item[k] for k in fields])
+                db.execute("INSERT INTO meta VALUES('retail_catalog_v2','1')")
 
     @contextmanager
     def db(self):
@@ -74,14 +93,18 @@ class Store:
         if size not in SIZES or style not in STYLES: raise ValueError('Өлшем мен стильді таңдаңыз.')
         with self.db() as db: db.execute('UPDATE profile SET name=?,email=?,size=?,style=? WHERE id=1',(name,email,size,style))
 
-    def items(self,owned=None,query='',kind='',style='',season='',max_price=None):
+    def items(self,owned=None,query='',kind='',style='',season='',max_price=None,shop='',sort='default',color=''):
         with self.db() as db: rows=[dict(r) for r in db.execute('SELECT * FROM items ORDER BY id')]
         for row in rows:
             row['image']=picture_path(row['image'],self.path.parent)
-        return [r for r in rows if (owned is None or r['owned']==owned) and
+        result=[r for r in rows if (owned is None or r['owned']==owned) and (not shop or r['shop']==shop) and (not color or r['color']==color) and
             query.casefold() in r['name'].casefold() and (not kind or r['kind']==kind) and
             (not style or r['style']==style) and (not season or season=='Барлық маусым' or 'Барлық маусым' in r['season'] or season in r['season'].split(',')) and
             (max_price is None or r['price']<=max_price)]
+        if sort=='price_asc':result.sort(key=lambda r:(r['price'],r['id']))
+        elif sort=='price_desc':result.sort(key=lambda r:(-r['price'],r['id']))
+        elif sort=='name':result.sort(key=lambda r:r['name'].casefold())
+        return result
 
     def add_item(self,name,kind,color,style,season,size,image='',item_id=None):
         name=name.strip()
@@ -139,14 +162,15 @@ class Store:
                 db.execute('DELETE FROM favorites WHERE item_id=?',(item_id,)); return False
             db.execute('INSERT INTO favorites VALUES(?)',(item_id,)); return True
 
-    def recommend(self,occasion,style,season,budget,source='catalog',outer=False,accessory=False):
+    def recommend(self,occasion,style,season,budget,source='catalog',outer=False,accessory=False,color=''):
         if occasion not in OCCASIONS or style not in STYLES or season not in SEASONS or source not in ('catalog','wardrobe','mixed'):
             raise ValueError('Ұсыныс параметрлерін тексеріңіз.')
         if not isinstance(budget,int) or budget<0: raise ValueError('Бюджет нөлден кем болмауы керек.')
+        if color and color not in COLORS:raise ValueError('Түсті тізімнен таңдаңыз.')
         size=self.profile()['size']
         owned={'catalog':0,'wardrobe':1,'mixed':None}[source]
         pool=[r for r in self.items(owned=owned,season=season) if r['size'] in ('Бір өлшем','Дүкеннен тексеріңіз') or size in r['size'].split(',')]
-        def score(item): return (5 if item['style']==style else 0)+(3 if occasion in item['occasions'].split(',') else 0)+(2 if item['owned'] else 0)
+        def score(item): return (5 if item['style']==style else 0)+(3 if occasion in item['occasions'].split(',') else 0)+(2 if item['owned'] else 0)+(4 if color and item['color']==color else 0)
         groups={kind:sorted([r for r in pool if r['kind']==kind],key=lambda r:(-score(r),r['price'],r['id']))[:14] for kind in KINDS}
         patterns=[['top','bottom','shoes'],['dress','shoes']]
         required_outer=outer or season=='Қыс'
@@ -156,6 +180,7 @@ class Store:
             if accessory: pattern=pattern+['accessory']
             if any(not groups[k] for k in pattern): continue
             for outfit in itertools.product(*(groups[k] for k in pattern)):
+                if color and not any(i['color']==color for i in outfit):continue
                 cost=sum(i['price'] for i in outfit if not i['owned'])
                 if cost>budget: continue
                 colors={i['color'] for i in outfit}
@@ -173,6 +198,7 @@ class Store:
             reason=f"{matching}/{len(outfit)} киім таңдалған стильге сәйкес. "
             reason+='Түстері бейтарап реңктермен үйлеседі. ' if len({i['color'] for i in outfit}-{'Ақ','Қара','Беж','Қоңыр','Сұр'})<=1 else 'Бірнеше түсті үйлесім. '
             reason+=f"Сатып алу сомасы: {cost:,} ₸."
+            if color:reason+=f' Таңдалған түс акценті: {color}.'
             results.append(dict(title=f'{occasion} · {style}',items=list(outfit),total=cost,reason=reason,season=season,source=source,_core=core))
             if len(results)==3: break
         for r in results: r.pop('_core')

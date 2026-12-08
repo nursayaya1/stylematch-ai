@@ -29,7 +29,7 @@ class Garment(QWidget):
 
     def paintEvent(self,event):
         p=QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor('#f3efeb')); p.drawRoundedRect(self.rect(),14,14)
+        p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor('#fce7ef')); p.drawRoundedRect(self.rect(),14,14)
         if self.item.get('image'):
             path=self.item['image']
             if path.startswith('@assets/'):path=str(Path(__file__).parent/path[1:])
